@@ -40,7 +40,7 @@ HERE = Path(__file__).resolve().parent
 # tested against each other over 314 cases (300 of them fuzzed) and agreed
 # exactly, so this is one implementation instead of four. The names are
 # re-exported because log_check.py and the tests import them from here.
-from hamcore import data_path
+from hamcore import cty, data_path
 from hamcore.adif import (                                    # noqa: E402
     TAG_RE, parse_adif_records, qso_datetime, serialize_qso)
 from hamcore import adif as _adif                             # noqa: E402
@@ -382,12 +382,34 @@ def _override_entity(call):
     return ""
 
 
-def _dxcc_match(call):
-    """First DXCC match across a call's cores, with confidence.
+def _cty_rec(r):
+    """A cty.dat hit as a dxcc.json-shaped record. The entity's zone sets come
+    from dxcc.json (a W6 call may live in zone 4, so the zone check must not use
+    cty's per-prefix zone alone); `code` is the ARRL number for rare.json."""
+    base = ENTITY_REC.get(r["dxcc"])
+    rec = dict(base) if base else {"entity": r["dxcc"], "cq": str(r["cq"]),
+                                   "itu": str(r["itu"]), "cont": r["cont"],
+                                   "lat": r["lat"], "lon": r["lon"]}
+    rec["code"] = r["code"]
+    rec["cty_cq"], rec["cty_itu"] = r["cq"], r["itu"]
+    return rec
 
+
+def _dxcc_match(call, exact=True):
+    """First DXCC match for a call, with confidence.
+
+    AD1C's cty.dat (hamcore.cty, the country file N1MM scores with) is tried
+    first: it lists call-area splits, WAE islands and exact calls one by one,
+    so its answer is confident. `exact=False` (a log older than the file)
+    skips exact-call entries that moved a call to the US/Canadian mainland.
+
+    The dxcc.json chain below is the fallback for calls cty.dat cannot place.
     Confident == the matched key kept every leading letter of the prefix, so a
     multi-letter prefix can't be mis-resolved by a 1-letter catch-all entry.
     A curated override (see _PREFIX_OVERRIDES) wins outright when it applies."""
+    r = cty.resolve(call, exact=exact)
+    if r:
+        return _cty_rec(r), True
     ent = _override_entity(call)
     if ent:
         return ENTITY_REC.get(ent, {"entity": ent}), True
@@ -412,13 +434,14 @@ def resolve_itu(call):
 
 
 @lru_cache(maxsize=20000)
-def entity_of(call):
+def entity_of(call, exact=True):
     """DXCC entity (country) name for a callsign, or '' if unresolved.
 
     A low-confidence DXCC match (one that dropped leading prefix letters) is
     overridden by the ITU call-sign-series country when ITU has an answer, so
-    e.g. a French 'TM' call isn't mislabelled Kiribati."""
-    rec, confident = _dxcc_match(call)
+    e.g. a French 'TM' call isn't mislabelled Kiribati. `exact=False` for
+    a QSO older than the cty.dat file (see _dxcc_match)."""
+    rec, confident = _dxcc_match(call, exact)
     if rec and confident:
         return rec.get("entity") or ""
     irec = resolve_itu(call)
@@ -428,16 +451,16 @@ def entity_of(call):
 
 
 @lru_cache(maxsize=20000)
-def rare_rank(call):
+def rare_rank(call, exact=True):
     """Most-wanted rank (1 = rarest) for a callsign's entity, or None.
 
     Only a *confident* ARRL-DXCC match counts: the entity code keys rare.json,
     and a low-confidence/ITU-only resolution must never raise a rare flag (that
     would turn ordinary calls into false busts)."""
-    rec, confident = _dxcc_match(call)
+    rec, confident = _dxcc_match(call, exact)
     if not (rec and confident):
         return None
-    code = DXCC_CODE.get(rec.get("entity"))
+    code = rec.get("code") or DXCC_CODE.get(rec.get("entity"))
     if code is not None and str(code) in RARE:
         return int(RARE[str(code)])
     return None
@@ -468,15 +491,21 @@ def _parse_zones(spec):
     return out or None
 
 
-def expected_zones(call, kind):
+def expected_zones(call, kind, exact=True):
     """Set of valid CQ ('cq') or ITU ('itu') zones for a call's entity, or None.
 
     Only a confident DXCC match is used; an unknown/override entity returns
-    None so the zone check stays silent rather than guessing."""
-    rec, confident = _dxcc_match(call)
+    None so the zone check stays silent rather than guessing. cty.dat's zone
+    for this prefix or call is added to a known set (VE2IM is zone 2, KL7 calls
+    in the Aleutians...), never used alone."""
+    rec, confident = _dxcc_match(call, exact)
     if not (rec and confident):
         return None
-    return _parse_zones(rec.get(kind))
+    zs = _parse_zones(rec.get(kind))
+    extra = rec.get("cty_" + kind)
+    if zs is not None and extra is not None:
+        zs = zs | {int(extra)}
+    return zs
 
 
 def zone_problem(qso):
@@ -487,11 +516,12 @@ def zone_problem(qso):
     plain integer outside it — so a wrong call that N1MM auto-zoned, or a
     hand-typed zone, stands out, while multi-zone giants never false-flag."""
     call = qso.get("CALL", "")
+    exact = cty.exact_for(qso.get("QSO_DATE"))
     for field, kind in (("CQZ", "cq"), ("ITUZ", "itu")):
         v = (qso.get(field, "") or "").strip()
         if not (v and v.isdigit()):
             continue
-        exp = expected_zones(call, kind)
+        exp = expected_zones(call, kind, exact)
         if exp is not None and int(v) not in exp:
             return field, int(v), exp
         return None                      # primary zone field present & OK/unknown
@@ -653,11 +683,12 @@ def analyze(records, exchange_field=None, fixed_threshold=0.9,
     n = len(records)
     field = exchange_field if exchange_field is not None else detect_exchange_field(records)
 
-    per = [{"entity": entity_of(r.get("CALL", "")), "rank": rare_rank(r.get("CALL", "")),
+    ex = [cty.exact_for(r.get("QSO_DATE")) for r in records]
+    per = [{"entity": entity_of(r.get("CALL", ""), e), "rank": rare_rank(r.get("CALL", ""), e),
             "exch": _val(r, field) if field else "", "exch_bust": False,
             "zone_bust": False, "zone_exp": "", "zone_logged": "",
             "call_bad": call_problem(r.get("CALL", "")), "dupe_of": ""}
-           for r in records]
+           for r, e in zip(records, ex)]
     rare_count = sum(1 for p in per if p["rank"] is not None)
 
     # --- zone vs. entity, and UBN near-dupe -----------------------------

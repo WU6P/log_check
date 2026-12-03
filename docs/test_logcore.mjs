@@ -9,7 +9,7 @@ import * as lc from "./logcore.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const j = (f) => JSON.parse(readFileSync(join(HERE, f), "utf-8"));
-lc.init({ dxcc: j("dxcc.json"), itu: j("itu.json"), rare: j("rare.json") });
+lc.init({ dxcc: j("dxcc.json"), itu: j("itu.json"), rare: j("rare.json"), cty: j("cty.json") });
 
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -170,8 +170,32 @@ test("coarse prefix overrides", () => {
   assert.equal(lc.rareRank("KP4CC"), null);
   assert.equal(lc.entityOf("R1DX"), "European Russia");
   assert.equal(lc.rareRank("R1DX"), null);
-  assert.equal(lc.rareRank("R1FJ"), 51);
+  // cty.dat: Franz Josef Land is RI1F plus a few exact R1FJ calls
+  assert.equal(lc.rareRank("RI1FJ"), 51);
+  assert.equal(lc.rareRank("R1FJM"), 51);
   assert.equal(lc.rareRank("KP1AA"), 31);
+});
+
+test("cty splits", () => {
+  assert.equal(lc.entityOf("NP4A"), "Puerto Rico");
+  assert.equal(lc.entityOf("T42A"), "Cuba");
+  assert.equal(lc.entityOf("HF9A"), "Poland");
+  assert.equal(lc.entityOf("KG6ABC"), "United States of America");
+  assert.equal(lc.entityOf("KG4ABC"), "United States of America");
+  assert.equal(lc.rareRank("KG6ABC"), null);
+  assert.equal(lc.entityOf("IT9A"), "Italy");
+  assert.equal(lc.entityOf("VK9XX"), "Christmas I.");
+});
+
+test("cty zone added", () => {
+  assert.equal(lc.zoneProblem(qso("VE2IM", "20260101", "000000", { CQZ: "2" })), null);
+  assert.notEqual(lc.zoneProblem(qso("VE3AA", "20260101", "000000", { CQZ: "14" })), null);
+});
+
+test("cty old log moved licensee", () => {
+  assert.equal(lc.entityOf("KH7X"), "United States of America");
+  assert.equal(lc.entityOf("KH7X", false), "Hawaii");
+  assert.equal(lc.zoneProblem(qso("KH7X", "20151128", "000000", { CQZ: "31" })), null);
 });
 
 test("analyze counts rare", () => {
@@ -192,7 +216,7 @@ test("call-area splits resolve correctly", () => {
   assert.equal(lc.entityOf("R2FK"), "Kaliningrad");
   assert.equal(lc.entityOf("R2QA"), "European Russia");
   assert.equal(lc.rareRank("KH7K"), 7);          // full-call key, Kure restored
-  assert.equal(lc.rareRank("R1FJ"), 51);         // Franz Josef still rare
+  assert.equal(lc.rareRank("R1FJM"), 51);        // Franz Josef still rare
 });
 
 // --- zone vs. entity -------------------------------------------------------

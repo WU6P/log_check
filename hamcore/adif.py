@@ -15,7 +15,7 @@ inside a comment or a name field cannot corrupt the parse. `<COMMENT:14>see
 Pure standard library.
 """
 # ---------------------------------------------------------------------------
-# VENDORED from hamcore 1.0.0 -- do not edit here.
+# VENDORED from hamcore 1.1.0 -- do not edit here.
 # Edit AI/hamcore/hamcore/adif.py and re-run:
 #     python3 -m hamcore.vendor sync
 # ---------------------------------------------------------------------------

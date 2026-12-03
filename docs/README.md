@@ -71,7 +71,7 @@ node test_logcore.mjs        # 43 tests, mirrors the Python suite
 
 1. Put this repo on GitHub. This `docs/` folder already holds everything Pages
    needs: `index.html`, `app.js`, `logcore.js`, `styles.css`, and
-   `dxcc.json` / `itu.json` / `rare.json`.
+   `cty.json` / `dxcc.json` / `itu.json` / `rare.json`.
 2. Repo **Settings → Pages → Build and deployment → Deploy from a branch**.
 3. Pick your branch (e.g. `main`) and the **/docs** folder, then **Save**.
 4. Your app appears at `https://<user>.github.io/<repo>/` in a minute or two.

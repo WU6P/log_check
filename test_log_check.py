@@ -188,8 +188,33 @@ class TestRare(unittest.TestCase):
         self.assertEqual(lc.entity_of("R1DX"), "European Russia")
         self.assertIsNone(lc.rare_rank("R1DX"))
         # But the genuinely rare neighbours still resolve and flag.
-        self.assertEqual(lc.rare_rank("R1FJ"), 51)      # Franz Josef Land
+        # cty.dat: Franz Josef Land is RI1F plus a few exact R1FJ calls;
+        # a made-up R1FJ is ordinary European Russia.
+        self.assertEqual(lc.rare_rank("RI1FJ"), 51)     # Franz Josef Land
+        self.assertEqual(lc.rare_rank("R1FJM"), 51)
         self.assertEqual(lc.rare_rank("KP1AA"), 31)     # Navassa I.
+
+    def test_cty_splits(self):
+        # Splits the coarse dxcc.json chain got wrong without an override.
+        self.assertEqual(lc.entity_of("NP4A"), "Puerto Rico")
+        self.assertEqual(lc.entity_of("T42A"), "Cuba")          # not Kiribati
+        self.assertEqual(lc.entity_of("HF9A"), "Poland")       # not S. Shetland
+        self.assertEqual(lc.entity_of("KG6ABC"), "United States of America")
+        self.assertEqual(lc.entity_of("KG4ABC"), "United States of America")
+        self.assertIsNone(lc.rare_rank("KG6ABC"))
+        self.assertEqual(lc.entity_of("IT9A"), "Italy")         # WAE folds to DXCC
+        self.assertEqual(lc.entity_of("VK9XX"), "Christmas I.")
+
+    def test_cty_zone_added(self):
+        # VE2IM is in zone 2 (cty exact entry); Canada's set alone would flag it.
+        self.assertIsNone(lc.zone_problem(qso("VE2IM", CQZ="2")))
+        self.assertIsNotNone(lc.zone_problem(qso("VE3AA", CQZ="14")))
+
+    def test_cty_old_log_moved_licensee(self):
+        # KH7X now lives on the mainland; a 2015 QSO was with Hawaii.
+        self.assertEqual(lc.entity_of("KH7X"), "United States of America")
+        self.assertEqual(lc.entity_of("KH7X", False), "Hawaii")
+        self.assertIsNone(lc.zone_problem(qso("KH7X", date="20151128", CQZ="31")))
 
     def test_analyze_counts_rare(self):
         recs = [qso("W1AW"), qso("P5DX"), qso("K3EST")]

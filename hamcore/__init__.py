@@ -17,13 +17,13 @@ So: one copy, one test suite, and `vendor.py` to push it out to the projects
 that need to stay standalone-clonable, with `--check` to fail loudly when a
 consumer drifts instead of letting it rot.
 
-    from hamcore import locate, sun, bands, adif
+    from hamcore import locate, cty, sun, bands, adif
     from hamcore.solar import gfz, swpc
 
 Pure standard library, and it stays that way.
 """
 # ---------------------------------------------------------------------------
-# VENDORED from hamcore 1.0.0 -- do not edit here.
+# VENDORED from hamcore 1.1.0 -- do not edit here.
 # Edit AI/hamcore/hamcore/__init__.py and re-run:
 #     python3 -m hamcore.vendor sync
 # ---------------------------------------------------------------------------
@@ -32,7 +32,7 @@ import hashlib
 import json
 from pathlib import Path
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"

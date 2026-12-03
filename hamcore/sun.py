@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# VENDORED from hamcore 1.0.0 -- do not edit here.
+# VENDORED from hamcore 1.1.0 -- do not edit here.
 # Edit AI/hamcore/hamcore/sun.py and re-run:
 #     python3 -m hamcore.vendor sync
 # ---------------------------------------------------------------------------

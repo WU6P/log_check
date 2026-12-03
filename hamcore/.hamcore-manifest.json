@@ -1,16 +1,24 @@
 {
  "files": {
   "__init__.py": {
-   "out": "05a27255368c4157415541207adbf8de7f93bf4f83dbb17ce31b17854347ded6",
-   "src": "2e1c6ebd1de826d851f090c9b8665b7ac21bf2bc440c3fb981dd931a2884f689"
+   "out": "1c4a6d37659d894e9537f18e8844d87163b7a471d6263fc22978d9c00b704d42",
+   "src": "affdfe80ce28722886fc8110158027498f92a860372fadf1ac925cf9e72e2d57"
   },
   "adif.py": {
-   "out": "31d3dd85a634cb10b190e64e676bfa70159719d83a60a213090f0d46c1dcff3e",
+   "out": "62af305eab72ac37dbf7e9e25bc3b28c1f53b185c526e985312e417c09761dea",
    "src": "e8e21162be3b5fb736b95b26535ff054cf24264027d9976f3ea2d1fadd241bcb"
   },
   "bands.py": {
-   "out": "79beed56ecba658bb2a51999b22e09e11b3fe8d32bdd12770176cf3807ae6300",
+   "out": "ae3af34e2de2e9c0e68187607294ecd6b59177dc8dd1a77cec41a583c5b56f53",
    "src": "b5aeb933b6cc457a8fa37608b1a8ee1ac2e14efb5f17b1985eea36c2ae4788fa"
+  },
+  "cty.py": {
+   "out": "83d9d1d83ddca1534047e29b9766f1e7e8e96233c3a005d7dbc6cfc925aa96dc",
+   "src": "ed3bff0f23e53f19c9e94665339345a7d2f19671478792f881006f521cbb9480"
+  },
+  "data/cty.json": {
+   "out": "5e1dfc37060c6ef7a3b77b494e768716b46c8b11223dd206115c86bd29ddcc0c",
+   "src": "5e1dfc37060c6ef7a3b77b494e768716b46c8b11223dd206115c86bd29ddcc0c"
   },
   "data/dxcc.json": {
    "out": "e7a533c940d8994963836597e2956b60909a0ee904edd85138178b88ab408445",
@@ -25,25 +33,25 @@
    "src": "0c623fca2281af5c1757b2937aad8c24ec9fb3b8f9db9d891ae32de635849d23"
   },
   "locate.py": {
-   "out": "72369098a335e788f2fdc897f6ef380b72ffc24d16271a275cadd42e11bd274a",
+   "out": "c66f24f895e4d3990ffc2f71ce7d8cb398367fc0538c9ffcbf367aee6669c81b",
    "src": "d86b1cfe70982772295c9cf69b176171803fa0892cdb146724664fbab3f7607b"
   },
   "solar/__init__.py": {
-   "out": "ec4ea6ce4516466385aee36b8547eae99a4f10d0e5c6e172cc8eef87418d3b03",
+   "out": "8a9c53b5cf562412a1f045eddd7243fa0505438aa9b78a76ef2c3eb1ab62b747",
    "src": "8a63bca97d16fae509c6276ca319ce096b33538c65b4f3ba34ab7ee88b19e3f6"
   },
   "solar/gfz.py": {
-   "out": "3ee54b1dbf99feb9c584a8336be5c4a8582c23f91e12b8a9eb2f6c9549ad199a",
+   "out": "a76fdbcb8011ad7e0a34ee6a66033b43283b4c340ca2af065645119afbc635b8",
    "src": "0bd4a4ea08a454a8bb8e7c3d83edf5adf6a10ec79f13b6c77e34cd340da54bf4"
   },
   "solar/swpc.py": {
-   "out": "1ee83fa87dc6ccfcd103087bf976f9dce54ec103fd6d81d831821a49800c6ea2",
+   "out": "ff8d777fde4f490fd1bfafaecbc6f0467d65f559538fbd8cabddc25f60dc9a26",
    "src": "4495b17a8eb209f2691565163ed3cfc5079cf464fd73301d4d8deec88b16dec9"
   },
   "sun.py": {
-   "out": "248359c3175b1e305588512393961cc5fc1219a0936075dd154c752d2a98479b",
+   "out": "94ed490e04b0995d975c7d132b8640981226a5307b8cad9c5971ff56788a7bc7",
    "src": "60ded92b29b4ade4fa622cbc5200b4e8cfcb4958c6129b00e32d571256dae96f"
   }
  },
- "version": "1.0.0"
+ "version": "1.1.0"
 }

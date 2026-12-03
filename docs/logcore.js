@@ -15,12 +15,13 @@ let ITU = {};         // 2-char series -> {country, cont, lat, lon}
 let DXCC_CODE = {};   // entity name -> code
 let ENTITY_REC = {};  // entity name -> full record (with cq/itu zones)
 let RARE = {};        // code (string) -> rank
+let CTY = null;       // cty.json (hamcore): {version, entities, prefix, exact}
 
 const _entityCache = new Map();
 const _rareCache = new Map();
 const _callCache = new Map();
 
-export function init({ dxcc, itu, rare }) {
+export function init({ dxcc, itu, rare, cty }) {
   DXCC = (dxcc && dxcc.lookup) || {};
   ITU = (itu && itu.lookup) || {};
   DXCC_CODE = {};
@@ -30,6 +31,7 @@ export function init({ dxcc, itu, rare }) {
     ENTITY_REC[e.entity] = e;
   }
   RARE = (rare && rare.rare) || {};
+  CTY = cty || null;
   _entityCache.clear();
   _rareCache.clear();
   _callCache.clear();
@@ -300,6 +302,89 @@ function lookupHead(core) {
   return [null, null, null];
 }
 
+// --------------------------------------------------------------------------
+// cty.dat resolution — mirror of hamcore/cty.py (the country file N1MM and
+// CBS score with: call-area / island splits, WAE countries, exact calls)
+// --------------------------------------------------------------------------
+const CTY_MAINLAND = new Set(["United States", "Canada"]);
+const CTY_SKIP = new Set(["P", "M", "MM", "AM", "QRP", "A", "R", "B", "LH", "J", "LGT"]);
+const CTY_AREA = /^(\d?[A-Z]{1,2})\d/;
+const KG4_US = /^KG4[A-Z]{3}$/;
+const EXACT_WINDOW_DAYS = 365;
+
+function ctyRec(row) {
+  const r = Object.assign({}, CTY.entities[row[0]]);
+  if (row.length > 1 && row[1] !== null) r.cq = row[1];
+  if (row.length > 2 && row[2] !== null) r.itu = row[2];
+  if (row.length > 3 && row[3] !== null) r.cont = row[3];
+  return r;
+}
+function ctyLookup(base) {
+  if (KG4_US.test(base)) base = "K4" + base.slice(3);
+  for (let n = base.length; n > 0; n--) {
+    const row = CTY.prefix[base.slice(0, n)];
+    if (row !== undefined) return ctyRec(row);
+  }
+  return null;
+}
+function ctyKeepExact(call, exact) {
+  // old log: drop only entries that move a call TO the US/VE mainland
+  if (exact) return true;
+  const e = CTY.entities[CTY.exact[call][0]].name;
+  if (!CTY_MAINLAND.has(e)) return true;
+  const p = ctyLookup(call);
+  return p === null || p.name === e;
+}
+export function ctyExactFor(qsoDate) {
+  if (!qsoDate || !CTY || !CTY.version) return true;
+  const m = /^(\d{4})(\d{2})(\d{2})/.exec(String(qsoDate));
+  if (!m) return true;
+  const [vy, vm, vd] = CTY.version.split("-").map(Number);
+  const days = (Date.UTC(vy, vm - 1, vd) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000;
+  return days <= EXACT_WINDOW_DAYS;
+}
+export function ctyResolve(call, exact = true) {
+  if (!CTY) return null;
+  call = (call || "").toUpperCase().trim();
+  if (!call) return null;
+  const has = (c) => Object.prototype.hasOwnProperty.call(CTY.exact, c);
+  if (has(call) && ctyKeepExact(call, exact)) return ctyRec(CTY.exact[call]);
+  const parts = call.split("/").filter(p => p);
+  if (parts.length === 1) return ctyLookup(call);
+  const cand = parts.filter(p => !CTY_SKIP.has(p));
+  if (!cand.length) return ctyLookup(parts[0]);
+  let hi = 0;
+  for (let i = 1; i < cand.length; i++) if (cand[i].length > cand[hi].length) hi = i;
+  const home = cand[hi];
+  const isNum = (p) => /^\d+$/.test(p);
+  const digits = cand.filter(isNum);
+  const others = cand.filter((p, i) => i !== hi && !isNum(p));
+  if (others.length) {
+    let lo = others[0];
+    for (const o of others) if (o.length < lo.length) lo = o;
+    const r = ctyLookup(lo);
+    if (r) return r;
+  }
+  if (digits.length) {
+    const moved = home.replace(CTY_AREA, (_, a) => a + digits[0]);
+    const r = ctyLookup(moved);
+    if (r) return r;
+  }
+  if (has(home) && ctyKeepExact(home, exact)) return ctyRec(CTY.exact[home]);
+  return ctyLookup(home);
+}
+// cty.dat hit as a dxcc.json-shaped record (see _cty_rec in logcore.py): the
+// zone sets stay dxcc.json's; cty's own zone is added, never used alone.
+function ctyAsRec(r) {
+  const base = ENTITY_REC[r.dxcc];
+  const rec = base ? Object.assign({}, base)
+    : { entity: r.dxcc, cq: String(r.cq), itu: String(r.itu), cont: r.cont, lat: r.lat, lon: r.lon };
+  rec.code = r.code;
+  rec.cty_cq = r.cq;
+  rec.cty_itu = r.itu;
+  return rec;
+}
+
 // Curated fixes for coarse dxcc.json prefixes — call-area splits the table maps
 // to the parent entity (and hence wrong zone). See logcore.py for the rationale.
 const PREFIX_OVERRIDES = [
@@ -324,7 +409,9 @@ function overrideEntity(call) {
   return "";
 }
 
-function dxccMatch(call) {
+function dxccMatch(call, exact = true) {
+  const r = ctyResolve(call, exact);       // cty.dat first, as in logcore.py
+  if (r) return [ctyAsRec(r), true];
   const ent = overrideEntity(call);
   if (ent) return [ENTITY_REC[ent] || { entity: ent }, true];
   for (const core of callCores(call)) {
@@ -342,29 +429,31 @@ function resolveItu(call) {
   return null;
 }
 
-export function entityOf(call) {
-  if (_entityCache.has(call)) return _entityCache.get(call);
+export function entityOf(call, exact = true) {
+  const ck = call + "|" + exact;
+  if (_entityCache.has(ck)) return _entityCache.get(ck);
   let out;
-  const [rec, confident] = dxccMatch(call);
+  const [rec, confident] = dxccMatch(call, exact);
   if (rec && confident) {
     out = rec.entity || "";
   } else {
     const irec = resolveItu(call);
     out = irec && irec.country ? irec.country : (rec ? rec.entity || "" : "");
   }
-  _entityCache.set(call, out);
+  _entityCache.set(ck, out);
   return out;
 }
 
-export function rareRank(call) {
-  if (_rareCache.has(call)) return _rareCache.get(call);
+export function rareRank(call, exact = true) {
+  const ck = call + "|" + exact;
+  if (_rareCache.has(ck)) return _rareCache.get(ck);
   let out = null;
-  const [rec, confident] = dxccMatch(call);
+  const [rec, confident] = dxccMatch(call, exact);
   if (rec && confident) {
-    const code = DXCC_CODE[rec.entity];
+    const code = rec.code || DXCC_CODE[rec.entity];
     if (code != null && String(code) in RARE) out = parseInt(RARE[String(code)], 10);
   }
-  _rareCache.set(call, out);
+  _rareCache.set(ck, out);
   return out;
 }
 
@@ -388,18 +477,22 @@ function parseZones(spec) {
   return out.size ? out : null;
 }
 
-export function expectedZones(call, kind) {
-  const [rec, confident] = dxccMatch(call);
+export function expectedZones(call, kind, exact = true) {
+  const [rec, confident] = dxccMatch(call, exact);
   if (!(rec && confident)) return null;
-  return parseZones(rec[kind]);
+  const zs = parseZones(rec[kind]);
+  const extra = rec["cty_" + kind];
+  if (zs && extra != null) zs.add(+extra);
+  return zs;
 }
 
 export function zoneProblem(qso) {
   const call = qso.CALL || "";
+  const exact = ctyExactFor(qso.QSO_DATE);
   for (const [field, kind] of [["CQZ", "cq"], ["ITUZ", "itu"]]) {
     const v = ((qso[field] || "") + "").trim();
     if (!(v && /^\d+$/.test(v))) continue;
-    const exp = expectedZones(call, kind);
+    const exp = expectedZones(call, kind, exact);
     if (exp && !exp.has(+v)) return { field, logged: +v, exp };
     return null;
   }
@@ -524,7 +617,8 @@ export function analyze(records, exchangeField = null, opts = {}) {
   const field = exchangeField != null ? exchangeField : detectExchangeField(records);
 
   const per = records.map((r) => ({
-    entity: entityOf(r.CALL || ""), rank: rareRank(r.CALL || ""),
+    entity: entityOf(r.CALL || "", ctyExactFor(r.QSO_DATE)),
+    rank: rareRank(r.CALL || "", ctyExactFor(r.QSO_DATE)),
     exch: field ? val(r, field) : "", exch_bust: false,
     zone_bust: false, zone_exp: "", zone_logged: "",
     call_bad: callProblem(r.CALL || ""), dupe_of: "",

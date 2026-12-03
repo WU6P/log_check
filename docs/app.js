@@ -42,9 +42,9 @@ let pendingCall = null;          // keep the review on this station across a re-
 // --- startup: load lookups -------------------------------------------------
 (async function boot() {
   try {
-    const [dxcc, itu, rare] = await Promise.all(
-      ["dxcc.json", "itu.json", "rare.json"].map((f) => fetch(f).then((r) => r.json())));
-    lc.init({ dxcc, itu, rare });
+    const [dxcc, itu, rare, cty] = await Promise.all(
+      ["dxcc.json", "itu.json", "rare.json", "cty.json"].map((f) => fetch(f).then((r) => r.json())));
+    lc.init({ dxcc, itu, rare, cty });
     el.summary.innerHTML =
       "Ready. Open an <code>.adi</code> / <code>.adif</code> / <code>.log</code> file.";
   } catch (e) {

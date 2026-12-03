@@ -13,7 +13,7 @@ When the two disagree about today's SFI that is expected: they are different
 measurements, not a bug.
 """
 # ---------------------------------------------------------------------------
-# VENDORED from hamcore 1.0.0 -- do not edit here.
+# VENDORED from hamcore 1.1.0 -- do not edit here.
 # Edit AI/hamcore/hamcore/solar/__init__.py and re-run:
 #     python3 -m hamcore.vendor sync
 # ---------------------------------------------------------------------------

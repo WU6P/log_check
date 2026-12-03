@@ -20,7 +20,7 @@ Frequencies are kHz throughout — the unit the RBN, ADIF and every log use.
 `_hz` and `_mhz` helpers exist for the two projects that need otherwise.
 """
 # ---------------------------------------------------------------------------
-# VENDORED from hamcore 1.0.0 -- do not edit here.
+# VENDORED from hamcore 1.1.0 -- do not edit here.
 # Edit AI/hamcore/hamcore/bands.py and re-run:
 #     python3 -m hamcore.vendor sync
 # ---------------------------------------------------------------------------

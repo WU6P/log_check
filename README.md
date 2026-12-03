@@ -45,9 +45,9 @@ Every worked callsign is resolved to its DXCC entity. If that entity is on the
 "most wanted" list (`rare.json`, 82 entities) the QSO is flagged — in a domestic
 contest a stray *P5 / Bouvet / Navassa* is almost always a busted callsign worth
 an eyeball. The resolver is deliberately conservative: a callsign only earns a
-rare flag on a *confident* DXCC match (the matched prefix keeps every leading
-letter), and a few coarse-prefix gotchas in the shared DXCC table are corrected
-(`KP3/KP4`→Puerto Rico, `KP2`→Virgin Is., `R1`→European Russia) so common calls
+rare flag on a *confident* DXCC match (cty.dat, see *Callsign resolution*
+below, or a dxcc.json prefix that keeps every leading letter), so
+`KP3/KP4`→Puerto Rico, `KP2`→Virgin Is., `R1`→European Russia and other common calls
 aren't mislabelled as their rare island neighbours.
 
 **2. Exchange (highlighted yellow).**
@@ -72,12 +72,11 @@ left for you to decide.
 
 **3. Zone vs. entity (`ZONE`).**
 When the log has a `CQZ`/`ITUZ` zone, it's checked against the worked entity's
-real CQ/ITU zone (from `dxcc.json`). A JA logged as zone 5 (Japan is 25) stands
+real CQ/ITU zone (from `dxcc.json`, plus cty.dat's zone for that prefix). A JA logged as zone 5 (Japan is 25) stands
 out. Multi-zone countries (USA `3,4,5`, Canada `1-5`) and entities with an
 indeterminate zone are never flagged, so it's quiet on clean logs. Call-area
-splits the coarse DXCC table mis-files (Hawaii/Alaska/Guam, Asiatic Russia, the
-Canaries, bare `R<digit>` calls) are corrected so they resolve — and zone-check
-— against the right entity.
+splits (Hawaii/Alaska/Guam, Asiatic Russia, the Canaries, bare `R<digit>`
+calls) resolve — and zone-check — against the right entity through cty.dat.
 
 **4. Callsign plausibility (`CALL!` / `CALL?`).**
 Flags a callsign that's **malformed** (wrong shape) or **unresolved** (maps to
@@ -137,23 +136,31 @@ python3 test_log_check.py    # 49 tests, pure stdlib — no PyQt5 needed
 | `log_check.py`     | PyQt5 GUI |
 | `logcore.py`       | parsing, DXCC/rarity resolution, exchange analysis (stdlib) |
 | `test_log_check.py`| unit tests for `logcore.py` |
-| `dxcc.json` / `itu.json` / `rare.json` | DXCC/ITU lookups + most-wanted ranking (from Contest_Plan) |
+| `hamcore/` | vendored shared core: ADIF, `cty` (cty.dat) and `dxcc.json` / `itu.json` / `rare.json` |
 
 ## Web version (runs in a browser / GitHub Pages)
 
 A fully client-side JavaScript port lives in [`docs/`](docs/) — same five checks,
 same editing, but no install and no server, so it can be hosted free on GitHub
 Pages (which serves straight from a `/docs` folder). `docs/logcore.js` mirrors
-`logcore.py` and `docs/test_logcore.mjs` mirrors this project's tests (29).
+`logcore.py` and `docs/test_logcore.mjs` mirrors this project's tests (46).
 See [`docs/README.md`](docs/README.md) for running it locally and deploying.
 
-## Known limitation
+## Callsign resolution
 
-DXCC resolution is only as granular as the shared `dxcc.json` (built from the
-ARRL DXCC PDF), which keeps coarse prefix keys for a handful of entities. The
-confidence rule plus the curated call-area overrides (Hawaii/Alaska/Guam,
-Asiatic Russia, Kaliningrad's `2F` series, the Canaries, bare `R<digit>`) remove
-the common false flags; if you spot another umbrella/split prefix over-flagging,
-add a row to `_PREFIX_OVERRIDES` — in **both** `logcore.py` and
-`docs/logcore.js` (they are parallel implementations kept in sync by the mirror
-test suites).
+Callsigns are resolved with AD1C's **cty.dat** first (`hamcore.cty`, data in
+`hamcore/data/cty.json`; the web page loads `docs/cty.json`). It is the country
+file N1MM and the other contest loggers use. It lists call-area splits (NP4 = Puerto Rico,
+VK9X = Christmas I., T4 = Cuba), island entities and ~23,000 exact calls one by
+one, and gives each prefix its own CQ/ITU zone. The rarity check uses its ARRL
+entity code. The zone check uses the entity's zone set from `dxcc.json` plus
+cty.dat's zone for that prefix or call (so VE2IM in zone 2 is not flagged).
+
+For a QSO more than a year older than the cty.dat file, exact-call entries that
+move a call to the US/Canadian mainland are skipped (KH7X lives in the US now,
+but his 2015 QSOs were from Hawaii).
+
+The old chain (`dxcc.json` longest prefix with the confidence rule, the
+curated `_PREFIX_OVERRIDES`, then the ITU series) is only the fallback for the
+calls cty.dat cannot place. `logcore.py` and `docs/logcore.js` are parallel
+implementations, kept in sync by the mirror test suites; change both.
