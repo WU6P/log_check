@@ -5,6 +5,7 @@
 """
 
 import json
+import os
 import pathlib
 import unittest
 
@@ -509,6 +510,100 @@ class TestVendoredHamcore(unittest.TestCase):
                 json.loads(mine.read_text()),
                 json.loads(hamcore.data_path(name).read_text()),
                 f"{name} has drifted from hamcore — copy one over the other")
+
+
+class TestRbnCheck(unittest.TestCase):
+    """RBN check (desktop): callcheck engine copied from logan + rbn_suggest merge."""
+
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        import rbn_rbnarchive
+        import rbn_suggest
+        cls.rs = rbn_suggest
+        cls.root = tempfile.mkdtemp(prefix="logcheck_rbn_")
+        rows = []
+        def row(sk, dx, t, freq=14025.0, band="20m"):
+            return [sk, "", "", str(freq), band, dx, "", "", "CQ", "20", "2024-11-23 " + t, "28", "CW"]
+        for m in range(0, 60, 2):                       # K5TR: a big station, ~3000 spots
+            rows.append(row("N6TV", "K5TR", f"01:{m:02d}:00"))
+            for k in range(100):
+                rows.append(row(f"DL{k}ABC", "K5TR", f"01:{m:02d}:30"))
+        for m in range(0, 60, 10):                      # W6ABC: a real station worked once
+            rows.append(row("N6TV", "W6ABC", f"02:{m:02d}:00", 14040.0))
+        rbn_rbnarchive.build_from_rows("20241123", rows, cls.root)
+        cab = ["START-OF-LOG: 3.0", "CONTEST: CQ-WW-CW", "CALLSIGN: WU6P",
+               "QSO: 14025 CW 2024-11-23 0110 WU6P 599 3 K5TF 599 4",      # busted K5TR
+               "QSO: 14040 CW 2024-11-23 0210 WU6P 599 3 W6ABD 599 3",     # look-alike of W6ABC, which is in SCP
+               "QSO: 14030 CW 2024-11-23 0211 WU6P 599 3 W1AW 599 5",
+               "END-OF-LOG:"]
+        cls.recs = lc.records_from_text("\n".join(cab))
+        for k, r in enumerate(cls.recs):
+            r["_LCID"] = k
+        cls.rep = cls.rs.run(cls.recs, "CM97cf", scp={"K5TR", "W1AW", "W6ABC"},
+                             grids={"N6TV": "CM97cf"}, roots={"20241123": cls.root})
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        shutil.rmtree(cls.root, ignore_errors=True)
+
+    def test_suggestion_found_and_merged(self):
+        res = lc.analyze(self.recs)
+        self.rs.merge(self.recs, res, self.rep)
+        p = res["per_record"][0]
+        self.assertEqual(p["rbn_suggest"], "K5TR")
+        self.assertEqual(p["rbn_level"], "likely")
+        self.assertIn("never spotted by RBN", p["rbn_why"])
+        call, text, why = self.rs.suggestion(p)
+        self.assertEqual(call, "K5TR")
+        self.assertIn("RBN likely", text)
+        self.assertEqual(res["rbn_likely"], 1)
+        self.assertFalse(res["per_record"][2]["rbn_level"])       # W1AW is fine
+
+    def test_finding_follows_the_record_and_drops_after_edit(self):
+        recs = [dict(r) for r in self.recs]
+        recs.insert(0, dict(recs[2], _LCID=99))                    # shift indexes
+        res = lc.analyze(recs)
+        self.rs.merge(recs, res, self.rep)
+        self.assertEqual(res["per_record"][1]["rbn_suggest"], "K5TR")
+        recs[1]["CALL"] = "K5TR"                                   # user applied it
+        res = lc.analyze(recs)
+        self.rs.merge(recs, res, self.rep)
+        self.assertEqual(res["per_record"][1]["rbn_suggest"], "")
+
+    def test_near_dupe_cleared_when_rbn_or_scp_knows_the_call(self):
+        recs = [{"CALL": c, "QSO_DATE": "20241123", "TIME_ON": "0100", "BAND": b, "_LCID": k}
+                for k, (c, b) in enumerate([("OK1ABC", "20M"), ("OK1ABC", "40M"), ("OK1ABC", "15M"),
+                                            ("OK1ABD", "20M"), ("OK1ABX", "10M")])]
+        res = lc.analyze(recs)
+        self.assertEqual(res["per_record"][3]["dupe_of"], "OK1ABC")
+        self.assertEqual(res["per_record"][4]["dupe_of"], "OK1ABC")
+        rep = {"by_lcid": {}, "call_spots": {"OK1ABD": 40, "OK1ABX": 1}, "call_in_scp": []}
+        self.rs.merge(recs, res, rep)
+        self.assertEqual(res["per_record"][3]["dupe_of"], "")      # spotted 40x: real
+        self.assertEqual(res["per_record"][3]["dupe_cleared"], "OK1ABC")
+        self.assertEqual(res["per_record"][4]["dupe_of"], "OK1ABC")  # 1 spot: still suspect
+        self.assertEqual(res["dupe_cleared"], 1)
+        self.assertEqual(res["dupe_count"], 1)
+
+    def test_default_qth(self):
+        self.assertEqual(self.rs.default_qth([{"MY_GRIDSQUARE": "CM97"}]), "CM97")
+        q = self.rs.default_qth([{"STATION_CALLSIGN": "WU6P"}])
+        self.assertTrue(q and "," in q)
+
+    def test_copies_match_logan(self):
+        """callcheck.py and the rbn_ helpers are copies of logan's."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        for name in ("callcheck.py", "rbn_rbnarchive.py", "rbn_skimmers.py"):
+            src = os.path.join(here, "..", "logan", name)
+            if not os.path.exists(src):
+                self.skipTest("logan not next to log_check")
+            mine = [ln for ln in open(os.path.join(here, name)).read().splitlines()
+                    if not ln.startswith("# Copied from logan/")]
+            ref = open(src).read().splitlines()
+            self.assertEqual([ln for ln in mine if ln.strip()], [ln for ln in ref if ln.strip()],
+                             f"{name} has drifted from logan/{name}: copy it again")
 
 
 if __name__ == "__main__":

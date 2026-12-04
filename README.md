@@ -111,6 +111,61 @@ correction with one click.
 * **Help** opens a panel describing the checks, the local-data policy, and the
   accepted input / output formats.
 
+## RBN check (desktop app only)
+
+**RBN check…** compares every call in the log with two public references:
+
+- the **Reverse Beacon Network archive** for the contest days: how often every
+  skimmer in the world spotted each call, and what the skimmers near you
+  heard;
+- **Super Check Partial**, the list of calls active in contests.
+
+A call is probably copied wrong when RBN never heard it, it is not in Super
+Check Partial and you worked it once, while a call one letter away (or with
+two neighbouring letters swapped) was spotted many times.
+
+- Such QSOs are flagged **RBN!** (likely) or **RBN?** (possible).
+- The **Suggestion** column shows the likely right call. Hover it for the
+  reasons.
+- Select rows and press **Use suggested call** to change them. The change goes
+  into the `_changes.txt` report on Save.
+- **show only flagged QSOs** hides the rest of the table.
+
+The same check clears **DUPE?** flags whose call RBN or Super Check Partial
+shows is a real station. It clears a flag when the call is in Super Check
+Partial or RBN spotted it more than twice.
+
+Tested on 9 CQ WW CW logs (2023 and 2024; US, Europe, Japan; big and small
+stations). The ground truth was the public logs: a logged call is busted when
+it did not submit a log and a look-alike is in 20 times more of 600 sampled
+logs.
+
+| check | flags that were really busted | busts found |
+|---|---|---|
+| near-dupe (log only) | 16% | 4% |
+| near-dupe after the RBN / SCP clean-up | 68% | 3% (25 of its 29) |
+| RBN likely | 84% | 12% |
+| RBN possible | 40% | 28% |
+
+Check against your recording before you change a call. Callers in a run
+pile-up seldom call CQ, so RBN often has never heard them.
+
+Two other RBN ideas were tested and left out, because the public logs showed
+they would mislead:
+
+- **"logged on the wrong band"**: RBN heard the station on another band
+  within 3 minutes. The other station's own log agreed with your band in 154
+  of 159 checked cases.
+- **"your clock was off"**: a 5-minute error could not be told from normal
+  spot timing.
+
+The engine (`callcheck.py`, `rbn_rbnarchive.py`, `rbn_skimmers.py`) is
+copied from [logan](https://github.com/WU6P/logan), and a test keeps the
+copies identical. `rbn_suggest.py` merges its findings into log_check's
+checks. The first check of a contest downloads its RBN days (about 70 MB per
+day, cached in `data/`; a `../logmiss` cache is reused) and Super Check
+Partial (0.4 MB). The web version does not have the RBN check.
+
 ## Running
 
 Needs PyQt5. A self-contained virtualenv is the easiest path:
@@ -126,7 +181,7 @@ python3 -m venv .venv
 The whole engine (`logcore.py`) is GUI-free and unit-tested:
 
 ```sh
-python3 test_log_check.py    # 49 tests, pure stdlib — no PyQt5 needed
+python3 test_log_check.py    # 59 tests, pure stdlib — no PyQt5 needed
 ```
 
 ## Files
@@ -135,7 +190,9 @@ python3 test_log_check.py    # 49 tests, pure stdlib — no PyQt5 needed
 |------|---------|
 | `log_check.py`     | PyQt5 GUI |
 | `logcore.py`       | parsing, DXCC/rarity resolution, exchange analysis (stdlib) |
-| `test_log_check.py`| unit tests for `logcore.py` |
+| `test_log_check.py`| unit tests for `logcore.py` and the RBN check |
+| `rbn_suggest.py`   | RBN check: runs `callcheck` and merges its suggestions into the checks |
+| `callcheck.py`, `rbn_rbnarchive.py`, `rbn_skimmers.py` | RBN + Super Check Partial call check, copied from logan |
 | `hamcore/` | vendored shared core: ADIF, `cty` (cty.dat) and `dxcc.json` / `itu.json` / `rare.json` |
 
 ## Web version (runs in a browser / GitHub Pages)
