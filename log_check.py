@@ -219,6 +219,13 @@ class LogCheck(QMainWindow):
         self.btn_rbn.setEnabled(False)
         bar.addWidget(self.btn_rbn)
 
+        self.btn_cache = QPushButton("Clear RBN cache…")
+        self.btn_cache.setToolTip(
+            "Delete the downloaded RBN days (log_check's cache and logmiss's, which it "
+            "reuses). Days not used for 14 days are deleted automatically at each RBN check.")
+        self.btn_cache.clicked.connect(self.clear_cache)
+        bar.addWidget(self.btn_cache)
+
         self.btn_help = QPushButton("Help")
         self.btn_help.clicked.connect(self.show_help)
         bar.addWidget(self.btn_help)
@@ -616,6 +623,21 @@ class LogCheck(QMainWindow):
         self._worker = None
         self.btn_rbn.setEnabled(True)
         QMessageBox.critical(self, "RBN check failed", msg)
+
+    def clear_cache(self):
+        u = rbn_suggest.callcheck.cache_usage()
+        if not u["days"]:
+            QMessageBox.information(self, "RBN cache", "The RBN cache is empty.")
+            return
+        where = "\n".join(f"  {r['root']}  ({r['days']} days)" for r in u["roots"] if r["days"])
+        if QMessageBox.question(
+                self, "Clear RBN cache",
+                f"Delete {u['days']} cached RBN day(s), {u['bytes'] / 1e6:.0f} MB?\n\n{where}\n\n"
+                "They are downloaded again (about 70 MB per day) the next time an RBN check needs them.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        days, freed = rbn_suggest.callcheck.cache_clear()
+        QMessageBox.information(self, "RBN cache", f"Deleted {len(days)} day(s), {freed / 1e6:.0f} MB freed.")
 
     def use_suggestion(self):
         per = self.result["per_record"]

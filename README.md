@@ -164,7 +164,9 @@ copied from [logan](https://github.com/WU6P/logan), and a test keeps the
 copies identical. `rbn_suggest.py` merges its findings into log_check's
 checks. The first check of a contest downloads its RBN days (about 70 MB per
 day, cached in `data/`; a `../logmiss` cache is reused) and Super Check
-Partial (0.4 MB). The web version does not have the RBN check.
+Partial (0.4 MB). **Clear RBN cache…** deletes the downloaded days, and days
+not used for 14 days are deleted automatically at each RBN check (never the
+days being checked). The web version does not have the RBN check.
 
 ## Running
 

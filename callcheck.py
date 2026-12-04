@@ -159,6 +159,28 @@ def contest_days(rows):
             if per.get(best + timedelta(k))], True
 
 
+def cache_roots():
+    """The RBN cache folders this check reads: its own, and logmiss's when present."""
+    roots = [rbnarchive.DATA]
+    if os.path.isdir(LOGMISS_RBN):
+        roots.append(LOGMISS_RBN)
+    return roots
+
+
+def cache_usage():
+    return rbnarchive.usage(cache_roots())
+
+
+def cache_clear():
+    """Delete every cached RBN day in cache_roots(). Returns (days, bytes)."""
+    days, freed = [], 0
+    for root in cache_roots():
+        d, f = rbnarchive.clear(root)
+        days += d
+        freed += f
+    return days, freed
+
+
 def day_root(day):
     """Use logmiss's cached day when it has one; otherwise logan's own cache."""
     if rbnarchive.have(day, LOGMISS_RBN):
@@ -180,6 +202,9 @@ def check(records, home, radius_km=1500, progress=None, scp=None, grids=None, ro
         return {"error": "no QSOs with a date and time"}
     keep = set(days)
     rows = [r for r in rows if r["dt"].strftime("%Y%m%d") in keep]
+    # housekeeping: drop cached days nobody has used for two weeks (never these)
+    for root in (set(roots.values()) if roots else cache_roots()):
+        rbnarchive.prune(root, keep=keep)
     if scp is None:
         scp = load_scp()
         if not scp:

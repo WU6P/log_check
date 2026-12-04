@@ -22,12 +22,13 @@ and the zip is deleted (keep it with keep_zip=True). Only "CQ" spots are kept
 
 # Copied from logmiss/rbnarchive.py -- keep the two in step (test_logan checks they match).
 
-
 import csv
 import io
 import json
 import os
+import re
 import struct
+import time
 import urllib.request
 import zipfile
 import zlib
@@ -45,6 +46,7 @@ BAND_ID = {b: i for i, b in enumerate(BANDS)}
 TXMODES = ["CW", "RTTY", "other"]
 TX_ID = {m: i for i, m in enumerate(TXMODES)}
 FORMAT = 1
+MAX_UNUSED_DAYS = 14      # a cached day not read for this long is deleted (prune)
 
 
 def paths(day, root=DATA):
@@ -172,6 +174,110 @@ def ensure(day, root=DATA, progress=None, keep_zip=False):
         progress(f"{day}: ready")
 
 
+# --------------------------------------------------------------------------
+# Cache housekeeping. The idx.json file's modification time is the day's
+# "last used" time: load() refreshes it every time an analysis reads the day.
+# --------------------------------------------------------------------------
+
+_DAYFILE = re.compile(r"^(\d{8})\.(idx\.json|bin|zip)(\.part)?$")
+
+
+def touch(day, root=DATA):
+    _, idx, _ = paths(day, root)
+    try:
+        os.utime(idx, None)
+    except OSError:
+        pass
+
+
+def cached(root=DATA):
+    """[{day, bytes, last_used (epoch s)}] for every day in the cache, oldest use first."""
+    days = {}
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    for n in names:
+        m = _DAYFILE.match(n)
+        if not m:
+            continue
+        p = os.path.join(root, n)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        d = days.setdefault(m.group(1), {"day": m.group(1), "bytes": 0, "idx": None, "other": 0})
+        d["bytes"] += st.st_size
+        if m.group(2) == "idx.json" and not m.group(3):
+            d["idx"] = st.st_mtime
+        else:
+            d["other"] = max(d["other"], st.st_mtime)
+    out = []
+    for d in days.values():
+        # last used = when an analysis last read the index; a download that
+        # never got indexed counts from its file time
+        out.append({"day": d["day"], "bytes": d["bytes"],
+                    "last_used": d["idx"] if d["idx"] is not None else d["other"]})
+    return sorted(out, key=lambda d: d["last_used"])
+
+
+def usage(roots=(DATA,)):
+    """{days, bytes, roots: [...]} over one or more cache folders."""
+    seen, out = set(), {"days": 0, "bytes": 0, "roots": []}
+    for root in roots:
+        root = os.path.realpath(root)
+        if root in seen:
+            continue
+        seen.add(root)
+        c = cached(root)
+        out["roots"].append({"root": root, "days": len(c), "bytes": sum(d["bytes"] for d in c)})
+        out["days"] += len(c)
+        out["bytes"] += sum(d["bytes"] for d in c)
+    return out
+
+
+def _remove_day(day, root):
+    freed = 0
+    for n in os.listdir(root):
+        m = _DAYFILE.match(n)
+        if m and m.group(1) == day:
+            p = os.path.join(root, n)
+            try:
+                freed += os.path.getsize(p)
+                os.remove(p)
+            except OSError:
+                pass
+    for k in [k for k in _LOADED if k[0] == root and k[1] == day]:
+        _LOADED.pop(k, None)
+    return freed
+
+
+def prune(root=DATA, keep=(), max_unused_days=MAX_UNUSED_DAYS, now=None):
+    """Delete cached days not used for `max_unused_days`, except `keep`
+    (the days the current analysis needs). Returns (days removed, bytes freed)."""
+    now = time.time() if now is None else now
+    keep = set(keep)
+    removed, freed = [], 0
+    for d in cached(root):
+        if d["day"] in keep:
+            continue
+        if now - d["last_used"] > max_unused_days * 86400:
+            freed += _remove_day(d["day"], root)
+            removed.append(d["day"])
+    return removed, freed
+
+
+def clear(root=DATA, keep=()):
+    """Delete every cached day (the cache-clean button). Returns (days, bytes)."""
+    keep = set(keep)
+    removed, freed = [], 0
+    for d in cached(root):
+        if d["day"] not in keep:
+            freed += _remove_day(d["day"], root)
+            removed.append(d["day"])
+    return removed, freed
+
+
 class Day:
     """A loaded day: the index in memory, skimmer blocks decoded on demand."""
 
@@ -213,6 +319,7 @@ _LOADED = {}
 
 
 def load(day, root=DATA):
+    touch(day, root)                     # last used = now
     key = (root, day)
     if key not in _LOADED:
         if len(_LOADED) >= 6:
